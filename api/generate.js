@@ -13,10 +13,13 @@ export default async function handler(req,res){
  const decode=v=>{if(typeof v!=='string'||v.length>1800000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v))throw Error('Imagen inválida');const [head,data]=v.split(',');return handle_file(new Blob([Buffer.from(data,'base64')],{type:head.slice(5,-7)}));};
  const source=decode(image),face=decode(face_image);
  const client=await Client.connect(HF_SPACE,{hf_token:HF_TOKEN});
- const order=process.env.HF_INPUT_ORDER==='face_first'?[face,source]:[source,face];
- const result=await client.predict(HF_ENDPOINT,order);
- const output=result.data?.[0];const url=typeof output==='string'?output:output?.url;
+ // FLUX.2 Klein: reference, target, seed, randomize, width, height, steps, guidance.
+ const result=await client.predict(HF_ENDPOINT,[face,source,0,true,1024,1024,4,1]);
+ // ImageSlider returns the before/after pair; select the second image only.
+ const pair=result.data?.[0];
+ const output=Array.isArray(pair)?pair[1]:pair?.images?.[1];
+ const url=typeof output==='string'?output:output?.url;
  if(typeof url!=='string'||!url.startsWith('https://'))return res.status(502).json({error:'El modelo no devolvió una imagen HTTPS compatible.'});
  return res.json({url});
- }catch(e){return res.status(502).json({error:'El Space no respondió correctamente. Comprueba el endpoint, orden de entradas, permisos y disponibilidad del modelo.'});}
+ }catch(e){return res.status(502).json({error:'El Space no respondió correctamente. Comprueba el endpoint, permisos, cuota ZeroGPU y disponibilidad del modelo.'});}
 }
