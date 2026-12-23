@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   if (a.length !== b.length || !timingSafeEqual(a, b)) {
     return res.status(401).json({
       error: "Acceso no autorizado"
-    });
+  function headers()
   }
 
   const base = "https://api.wavespeed.ai/api/v3";
@@ -49,7 +49,7 @@ export default async function handler(req, res) {
           error: "Imágenes o autorización inválidas"
         });
       }
-
+async function submit()
       response = await fetch(
         base + "/wavespeed-ai/image-face-swap",
         {
