@@ -13,7 +13,7 @@ export default async function handler(req,res){
  return res.status(503).json({error:'Servidor no configurado'});
 
  const a=Buffer.from(req.headers.authorization||'');
- const b=Buffer.from('Bearer '+secret);
+const b = Buffer.from('Bearer ' + secret);
 
  if(a.length!==b.length||!timingSafeEqual(a,b))
  return res.status(401).json({error:'Acceso no autorizado'});
