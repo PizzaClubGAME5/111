@@ -1,109 +1,22 @@
-import { timingSafeEqual } from "node:crypto";
-
-export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
-
-  const key = process.env.WAVESPEED_API_KEY;
-  const secret = process.env.NEXO_ACCESS_TOKEN;
-  const token = req.headers.authorization || "";
-
-  if (!key || !secret) {
-    return res.status(503).json({
-      error: "Servidor no configurado"
-    });
-  }
-
-  const a = Buffer.from(token);
-  const b = Buffer.from("Bearer " + secret);
-
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    return res.status(401).json({
-      error: "Acceso no autorizado"
-  });
-  }
-
-  const base = "https://api.wavespeed.ai/api/v3";
-  const headers = {
-    Authorization: "Bearer " + key,
-    "Content-Type": "application/json"
-  };
-
-  try {
-    let response;
-
-    if (req.method === "POST") {
-      const body = req.body || {};
-      const { image, face_image, consent } = body;
-      const index = body.target_index ?? 0;
-
-      const valid = value =>
-        typeof value === "string" &&
-        value.startsWith("https://") &&
-        value.length < 4096;
-
-      if (!valid(image) || !valid(face_image) ||
-          consent !== true ||
-          !Number.isInteger(index) ||
-          index < 0 || index > 10) {
-        return res.status(400).json({
-          error: "Imágenes o autorización inválidas"
-        });
-      }
-
-      response = await fetch(
-        base + "/wavespeed-ai/image-face-swap",
-        {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            image,
-            face_image,
-            target_index: index,
-            output_format: "png"
-          }),
-          signal: AbortSignal.timeout(20000)
-        }
-      );
-    } else if (req.method === "GET") {
-      const id = req.query.id;
-
-      if (typeof id !== "string" ||
-          !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
-        return res.status(400).json({
-          error: "ID inválido"
-        });
-      }
-
-      response = await fetch(
-        base + "/predictions/" + id + "/result",
-        {
-          headers,
-          signal: AbortSignal.timeout(20000)
-        }
-      );
-    } else {
-      return res.status(405).end();
-    }
-
-    if (!response.ok) {
-      return res.status(502).json({
-        error: "Error de WaveSpeed",
-        provider_status: response.status
-      });
-    }
-
-    const json = await response.json();
-    const data = json.data || json;
-
-    return res.status(200).json({
-      id: data.id,
-      status: data.status,
-      outputs: data.outputs || []
-    });
-
-  } catch {
-    return res.status(502).json({
-      error: "Error de conexión. Revisa el historial antes de repetir."
-    });
-  }
+import { timingSafeEqual } from 'node:crypto';
+import { Client, handle_file } from '@gradio/client';
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','no-store');
+ if(req.method!=='POST') return res.status(405).json({error:'Método no permitido'});
+ const {HF_TOKEN,HF_SPACE,HF_ENDPOINT,NEXO_ACCESS_TOKEN}=process.env;
+ if(!HF_TOKEN||!HF_SPACE||!HF_ENDPOINT||!NEXO_ACCESS_TOKEN) return res.status(503).json({error:'Falta configurar el Space, endpoint o token en Vercel.'});
+ const a=Buffer.from(req.headers.authorization||''),b=Buffer.from('Bearer '+NEXO_ACCESS_TOKEN);
+ if(a.length!==b.length||!timingSafeEqual(a,b)) return res.status(401).json({error:'Acceso no autorizado'});
+ try{
+ const {image,face_image,consent}=req.body||{};
+ if(consent!==true) return res.status(400).json({error:'Se requiere autorización'});
+ const decode=v=>{if(typeof v!=='string'||v.length>1800000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v))throw Error('Imagen inválida');const [head,data]=v.split(',');return handle_file(new Blob([Buffer.from(data,'base64')],{type:head.slice(5,-7)}));};
+ const source=decode(image),face=decode(face_image);
+ const client=await Client.connect(HF_SPACE,{hf_token:HF_TOKEN});
+ const order=process.env.HF_INPUT_ORDER==='face_first'?[face,source]:[source,face];
+ const result=await client.predict(HF_ENDPOINT,order);
+ const output=result.data?.[0];const url=typeof output==='string'?output:output?.url;
+ if(typeof url!=='string'||!url.startsWith('https://'))return res.status(502).json({error:'El modelo no devolvió una imagen HTTPS compatible.'});
+ return res.json({url});
+ }catch(e){return res.status(502).json({error:'El Space no respondió correctamente. Comprueba el endpoint, orden de entradas, permisos y disponibilidad del modelo.'});}
 }

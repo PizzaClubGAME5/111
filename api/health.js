@@ -1,17 +1,1 @@
-export default function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
-
-  if (req.method !== "GET") {
-    return res.status(405).end();
-  }
-
-  const ready = Boolean(
-    process.env.WAVESPEED_API_KEY &&
-    process.env.NEXO_ACCESS_TOKEN
-  );
-
-  return res.status(ready ? 200 : 503).json({
-    service: "NEXO AI X1",
-    configured: ready
-  });
-}
+export default function handler(req,res){res.setHeader('Cache-Control','no-store');const configured=['HF_TOKEN','HF_SPACE','HF_ENDPOINT','NEXO_ACCESS_TOKEN'].every(k=>Boolean(process.env[k]));res.status(configured?200:503).json({configured,provider:'Hugging Face',verified:false});}
