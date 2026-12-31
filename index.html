@@ -66,7 +66,7 @@ async function submitVideo(){
  while(!['completed','failed','cancelled','expired'].includes(state)){
   await new Promise(resolve=>setTimeout(resolve,2000));
   const check=await fetch(base+'/jobs/'+job.id,{headers:{'Authorization':'Bearer '+token},cache:'no-store'}),data=await check.json();
-  if(!check.ok)throw Error(data.error||'No se pudo consultar el trabajo.');state=data.state;
+  if(!check.ok)throw Error(data.error||'No se pudo consultar el trabajo.');state=data.state;lastError=data.error;
   $('resultTitle').textContent='Vídeo: '+state;$('resultText').textContent='Procesamiento local en curso. No cierres esta página ni la ventana del worker.';$('progress').style.width=state==='verifying'?'90%':state==='processing'?'55%':'25%';
  }
  if(state!=='completed')throw Error(lastError||'El trabajo terminó sin resultado: '+state);
