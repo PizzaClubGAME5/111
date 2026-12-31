@@ -22,7 +22,9 @@ $lines = @(
 "NEXO_WORK_DIR=./work"
 )
 Set-Content -LiteralPath (Join-Path $worker ".env") -Value $lines -Encoding ascii
-Write-Host "Token local generado en local-worker/.env. No lo compartas." -ForegroundColor Green
+Write-Host "Token local (pégalo en el campo VIDEO de NEXO; no lo compartas):" -ForegroundColor Yellow
+Write-Host $token -ForegroundColor Yellow
+Write-Host "También quedó guardado en local-worker/.env." -ForegroundColor Green
 & $python $script --version
 if ($LASTEXITCODE -ne 0) { throw "FaceFusion no pudo iniciarse. Revisa su instalacion." }
 Write-Host "Preparacion lista. Ejecuta scripts\start-local-video-worker.bat" -ForegroundColor Green
