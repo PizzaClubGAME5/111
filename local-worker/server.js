@@ -16,7 +16,7 @@ const MAX_HEIGHT=Number(process.env.NEXO_MAX_HEIGHT||720), MAX_FPS=Number(proces
 const TIMEOUT=Number(process.env.NEXO_JOB_TIMEOUT_MS||1200000), jobs=new Map(); let active=null;
 
 function send(res,status,data,headers={}){const body=JSON.stringify(data);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(body);}
-function originAllowed(o){return /^https?:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/.test(o)||Boolean(ORIGIN&&o===ORIGIN);}
+function originAllowed(o){return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o)||Boolean(ORIGIN&&o===ORIGIN);}
 function cors(req,res){const o=req.headers.origin||'';if(!o||!originAllowed(o))return false;res.setHeader('Access-Control-Allow-Origin',o);res.setHeader('Vary','Origin');res.setHeader('Access-Control-Allow-Methods','GET,POST,DELETE,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type');res.setHeader('Access-Control-Allow-Private-Network','true');res.setHeader('Access-Control-Max-Age','600');return true;}
 function auth(req){const a=Buffer.from(req.headers.authorization||''),b=Buffer.from('Bearer '+TOKEN);return TOKEN.length>=32&&a.length===b.length&&timingSafeEqual(a,b);}
 function body(req,limit){return new Promise((resolve,reject)=>{let n=0;const chunks=[];req.on('data',c=>{n+=c.length;if(n>limit){reject(Object.assign(Error('REQUEST_TOO_LARGE'),{status:413}));req.destroy();}else chunks.push(c);});req.on('end',()=>{try{resolve(JSON.parse(Buffer.concat(chunks).toString()));}catch{reject(Object.assign(Error('JSON_INVALID'),{status:400}));}});req.on('error',reject);});}
@@ -60,8 +60,8 @@ async function handler(req,res){
   if(active)return send(res,429,{error:'WORKER_BUSY'});
   let b;try{b=await body(req,Math.ceil((MAX_VIDEO+MAX_FACE)*1.4));}catch(e){return send(res,e.status||400,{error:e.message});}
   let video,face;try{
-   video=decode(b.video,/^data:(video\\/(?:mp4|quicktime));base64,([A-Za-z0-9+/]+={0,2})$/,MAX_VIDEO,'VIDEO');
-   face=decode(b.face,/^data:(image\\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/,MAX_FACE,'FACE');
+   video=decode(b.video,/^data:(video\/(?:mp4|quicktime));base64,([A-Za-z0-9+/]+={0,2})$/,MAX_VIDEO,'VIDEO');
+   face=decode(b.face,/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/,MAX_FACE,'FACE');
    if(b.consent!==true)throw Error('EXPLICIT_CONSENT_REQUIRED');
    if(video.mime==='video/mp4'&&video.data.subarray(4,8).toString()!=='ftyp')throw Error('VIDEO_SIGNATURE_INVALID');
    if(face.mime==='image/png'&&face.data.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error('FACE_SIGNATURE_INVALID');
@@ -73,7 +73,7 @@ async function handler(req,res){
   const j={id,dir,facePath,videoPath,state:'queued',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),cancelRequested:false,child:null};jobs.set(id,j);processJob(j);
   return send(res,202,view(j));
  }
- const m=/^\\/jobs\\/([a-f0-9]{36})(?:\\/(result))?$/.exec(req.url||'');if(!m)return send(res,404,{error:'NOT_FOUND'});
+ const m=/^\/jobs\/([a-f0-9]{36})(?:\/(result))?$/.exec(req.url||'');if(!m)return send(res,404,{error:'NOT_FOUND'});
  const j=jobs.get(m[1]);if(!j)return send(res,404,{error:'JOB_NOT_FOUND'});
  if(req.method==='GET'&&!m[2])return send(res,200,view(j));
  if(req.method==='DELETE'&&!m[2]){j.cancelRequested=true;if(j.expiry)clearTimeout(j.expiry);if(j.child)j.child.kill();else{j.state='cancelled';await clean(j);}return send(res,202,view(j));}
