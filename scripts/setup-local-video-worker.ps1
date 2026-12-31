@@ -11,7 +11,9 @@ $script = Read-Host "Ruta completa a facefusion.py"
 $ffprobe = Read-Host "Ruta completa a ffprobe.exe"
 foreach ($file in @($python,$script,$ffprobe)) { if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "No existe: $file" } }
 $bytes = New-Object byte[] 32
-[Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$rng.Dispose()
 $token = [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','-').Replace('/','_')
 $lines = @(
 "NEXO_LOCAL_TOKEN=$token",
