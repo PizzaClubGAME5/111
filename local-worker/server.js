@@ -33,7 +33,7 @@ async function processJob(j){
   if(!v||!['h264','hevc'].includes(v.codec_name))throw Error('VIDEO_CODEC_UNSUPPORTED');
   const duration=Number(meta.format?.duration),rate=fps(v);
   if(!Number.isFinite(duration)||duration<=0||duration>MAX_DURATION)throw Error('VIDEO_DURATION_UNSUPPORTED');
-  if(v.width>MAX_WIDTH||v.height>MAX_HEIGHT||rate>MAX_FPS)throw Error('VIDEO_DIMENSIONS_OR_FPS_UNSUPPORTED');
+  if(!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<1||v.height<1||v.width>MAX_WIDTH||v.height>MAX_HEIGHT||!Number.isFinite(rate)||rate<=0||rate>MAX_FPS)throw Error('VIDEO_DIMENSIONS_OR_FPS_UNSUPPORTED');
   if(j.cancelRequested)throw Error('JOB_CANCELLED');const hasAudio=meta.streams.some(s=>s.codec_type==='audio'),output=path.join(j.dir,'result.mp4');
   j.state='processing';j.updatedAt=new Date().toISOString();
   const args=[FACEFUSION,'headless-run','--source-paths',j.facePath,'--target-path',j.videoPath,'--output-path',output,'--processors','face_swapper','--face-selector-mode','one'];
