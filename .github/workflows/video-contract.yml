@@ -1,0 +1,24 @@
+name: Video job contract
+on:
+  pull_request:
+    paths:
+      - "video/**"
+      - "test/**"
+      - ".github/workflows/video-contract.yml"
+  push:
+    branches: [main, feature/video-jobs-foundation]
+    paths:
+      - "video/**"
+      - "test/**"
+      - ".github/workflows/video-contract.yml"
+permissions:
+  contents: read
+jobs:
+  contract-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test test/video-job-contract.test.js
