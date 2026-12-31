@@ -29,12 +29,12 @@ function view(j){return{id:j.id,state:j.state,createdAt:j.createdAt,updatedAt:j.
 async function processJob(j){
  active=j.id;j.state='validating';j.updatedAt=new Date().toISOString();
  try{
-  const meta=await probe(j.videoPath),v=meta.streams?.find(s=>s.codec_type==='video');
+  const meta=await probe(j.videoPath);if(j.cancelRequested)throw Error('JOB_CANCELLED');const v=meta.streams?.find(s=>s.codec_type==='video');
   if(!v||!['h264','hevc'].includes(v.codec_name))throw Error('VIDEO_CODEC_UNSUPPORTED');
   const duration=Number(meta.format?.duration),rate=fps(v);
   if(!Number.isFinite(duration)||duration<=0||duration>MAX_DURATION)throw Error('VIDEO_DURATION_UNSUPPORTED');
   if(v.width>MAX_WIDTH||v.height>MAX_HEIGHT||rate>MAX_FPS)throw Error('VIDEO_DIMENSIONS_OR_FPS_UNSUPPORTED');
-  const hasAudio=meta.streams.some(s=>s.codec_type==='audio'),output=path.join(j.dir,'result.mp4');
+  if(j.cancelRequested)throw Error('JOB_CANCELLED');const hasAudio=meta.streams.some(s=>s.codec_type==='audio'),output=path.join(j.dir,'result.mp4');
   j.state='processing';j.updatedAt=new Date().toISOString();
   const args=[FACEFUSION,'headless-run','--source-paths',j.facePath,'--target-path',j.videoPath,'--output-path',output,'--processors','face_swapper','--face-selector-mode','one'];
   const child=spawn(PYTHON,args,{cwd:path.dirname(FACEFUSION),windowsHide:true,stdio:['ignore','ignore','pipe']});j.child=child;
@@ -47,7 +47,7 @@ async function processJob(j){
   const out=await probe(output),ov=out.streams?.find(s=>s.codec_type==='video'),oa=out.streams?.some(s=>s.codec_type==='audio');
   if(!ov||(hasAudio&&!oa))throw Error('OUTPUT_STREAM_VERIFICATION_FAILED');
   if(Math.abs(Number(out.format?.duration)-duration)>0.75)throw Error('OUTPUT_DURATION_MISMATCH');
-  j.state='completed';j.resultPath=output;j.updatedAt=new Date().toISOString();
+  j.state='completed';j.resultPath=output;j.updatedAt=new Date().toISOString();j.expiry=setTimeout(async()=>{await clean(j);j.resultPath=null;j.state='expired';j.updatedAt=new Date().toISOString();},60*60*1000);
  }catch(e){j.state=j.cancelRequested?'cancelled':'failed';j.error=String(e.message||'PROCESSING_FAILED').slice(0,1200);j.updatedAt=new Date().toISOString();await clean(j);}
  finally{active=null;j.child=null;}
 }
@@ -76,7 +76,7 @@ async function handler(req,res){
  const m=/^\\/jobs\\/([a-f0-9]{36})(?:\\/(result))?$/.exec(req.url||'');if(!m)return send(res,404,{error:'NOT_FOUND'});
  const j=jobs.get(m[1]);if(!j)return send(res,404,{error:'JOB_NOT_FOUND'});
  if(req.method==='GET'&&!m[2])return send(res,200,view(j));
- if(req.method==='DELETE'&&!m[2]){j.cancelRequested=true;if(j.child)j.child.kill();else{j.state='cancelled';await clean(j);}return send(res,202,view(j));}
+ if(req.method==='DELETE'&&!m[2]){j.cancelRequested=true;if(j.expiry)clearTimeout(j.expiry);if(j.child)j.child.kill();else{j.state='cancelled';await clean(j);}return send(res,202,view(j));}
  if(req.method==='GET'&&m[2]){
   if(j.state!=='completed'||!j.resultPath)return send(res,409,{error:'RESULT_NOT_READY'});
   res.writeHead(200,{'Content-Type':'video/mp4','Content-Disposition':'attachment; filename="nexo-face-swap.mp4"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
